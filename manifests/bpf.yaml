@@ -15,6 +15,7 @@ spec:
         app: dalgona-bpf
     spec:
       hostPID: true
+      hostNetwork: true
       containers:
         - name: dalgona-bpf
           image: ghcr.io/ceald1/dalgona-bpf:latest

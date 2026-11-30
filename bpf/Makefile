@@ -40,6 +40,10 @@ build:
 	mkdir -p ./build
 # 1. Load and Dynamic Auto-Attach via ARG/PROG variable
 
+
+# Specify the interface where unencrypted pod traffic arrives (e.g., cni0 or eth0)
+TC_IFACE ?= cni0
+
 load:
 	@if [ ! -f "$(TARGET_OBJ)" ]; then \
 		echo "Building $(TARGET_OBJ)..."; \
@@ -65,7 +69,41 @@ load:
 		exit 1; \
 	fi
 
+	@if [ "$(BASE_NAME)" = "network" ] && [ -e "$(PROG_PIN)/to_wg" ]; then \
+		tc qdisc replace dev $(TC_IFACE) clsact; \
+		tc filter replace dev $(TC_IFACE) ingress bpf da pinned "$(PROG_PIN)/to_wg"; \
+		echo "Attached to_wg to $(TC_IFACE) ingress"; \
+	fi
+
 	@echo "Successfully loaded '$(BASE_NAME)' into $(PROG_PIN)"
+
+
+#load:
+#	@if [ ! -f "$(TARGET_OBJ)" ]; then \
+#		echo "Building $(TARGET_OBJ)..."; \
+#		$(MAKE) "$(TARGET_OBJ)" || exit 1; \
+#	fi
+#
+#	@if test -e "$(PROG_PIN)"; then \
+#		echo "Program '$(BASE_NAME)' already loaded."; \
+#		echo "Run: make unload PROG=$(BASE_NAME)"; \
+#		exit 1; \
+#	fi
+#
+#	@echo "Loading $(TARGET_OBJ)..."
+#	@mkdir -p "$(PROG_PIN)"
+#
+#	@if ! bpftool prog loadall \
+#		"$(TARGET_OBJ)" \
+#		"$(PROG_PIN)" \
+#		autoattach \
+#		pinmaps "$(BPF_DIR)"; then \
+#		echo "Failed to load '$(BASE_NAME)', cleaning up $(BPF_DIR)..."; \
+#		rm -rf "$(BPF_DIR)"; \
+#		exit 1; \
+#	fi
+#
+#	@echo "Successfully loaded '$(BASE_NAME)' into $(PROG_PIN)"
 
 #load:
 #	@if [ ! -f "$(TARGET_OBJ)" ]; then \
@@ -112,12 +150,27 @@ loadall:
 unload:
 	@echo "Unloading '$(BASE_NAME)'..."
 
+	@if [ "$(BASE_NAME)" = "network" ]; then \
+		tc filter del dev $(TC_IFACE) ingress 2>/dev/null || true; \
+		tc qdisc del dev $(TC_IFACE) clsact 2>/dev/null || true; \
+	fi
+
 	@if test -d "$(BPF_DIR)"; then \
 		rm -rf "$(BPF_DIR)"; \
 		echo "Removed $(BPF_DIR)"; \
 	else \
 		echo "Program not loaded."; \
 	fi
+
+#unload:
+#	@echo "Unloading '$(BASE_NAME)'..."
+#
+#	@if test -d "$(BPF_DIR)"; then \
+#		rm -rf "$(BPF_DIR)"; \
+#		echo "Removed $(BPF_DIR)"; \
+#	else \
+#		echo "Program not loaded."; \
+#	fi
 unloadall:
 	@for obj in build/*.o; do \
 		[ -f "$$obj" ] || continue; \

@@ -18,7 +18,8 @@ RUN apt-get update && \
         libbpf-dev \
         build-essential \
         make \
-        sudo && \
+        sudo \ 
+        iproute2 && \
     rm -rf /var/lib/apt/lists/*
 
 

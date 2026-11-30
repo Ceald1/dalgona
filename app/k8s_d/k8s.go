@@ -10,9 +10,11 @@ import (
 	"sync"
 	"time"
 
+	"errors"
 	wg "github.com/Ceald1/dalgona/app/wireguard"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	corev1 "k8s.io/api/core/v1"
+	discoveryv1 "k8s.io/api/discovery/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -68,42 +70,121 @@ func NewPodInformer(client *kubernetes.Clientset, period time.Duration) cache.Sh
 type IPsAndServices map[string]string
 
 // per node function, spits out IPsAndServices type (string map of strings)
+
 func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
-	filter := fields.OneTermEqualSelector("spec.nodeName", os.Getenv("NODE_NAME")).String()
-	pods, err := client.CoreV1().Pods("").List(context.Background(), metav1.ListOptions{
-		FieldSelector: filter,
+	ctx := context.Background()
+	nodeName := os.Getenv("NODE_NAME")
+	if nodeName == "" {
+		return nil, errors.New("NODE_NAME is not set")
+	}
+
+	// Pods: spec.nodeName is a valid field selector here
+	pods, err := client.CoreV1().Pods("").List(ctx, metav1.ListOptions{
+		FieldSelector: fields.OneTermEqualSelector("spec.nodeName", nodeName).String(),
 	})
 	if err != nil {
-		return
+		return nil, err
 	}
 	results = make(IPsAndServices)
 	for _, pod := range pods.Items {
 		ip := pod.Status.PodIP
+		if ip == "" || pod.Spec.HostNetwork {
+			continue
+		}
 		results[fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(ip, ".", "-"), pod.Namespace)] = ip
 	}
-	services, err := client.CoreV1().Services("").List(context.Background(), metav1.ListOptions{
-		FieldSelector: filter,
-	})
+
+	// Services: no field selector (Services don't have spec.nodeName)
+	services, err := client.CoreV1().Services("").List(ctx, metav1.ListOptions{})
 	if err != nil {
-		return
+		return nil, err
 	}
+	headless := make(map[string]bool) // key: "<name>.<namespace>"
 	for _, service := range services.Items {
-		results[fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(service.Name, "_", "-"), service.Namespace)] = service.Spec.ClusterIP
+		name := strings.ReplaceAll(service.Name, "_", "-")
+		switch service.Spec.ClusterIP {
+		case "":
+			continue
+		case corev1.ClusterIPNone:
+			headless[service.Namespace+"/"+service.Name] = true
+		default:
+			results[fmt.Sprintf("%s.%s.cluster.local", name, service.Namespace)] = service.Spec.ClusterIP
+		}
 	}
+
+	// Endpoints: headless services have no ClusterIP, so use a ready endpoint address
+	slices, err := client.DiscoveryV1().EndpointSlices("").List(ctx, metav1.ListOptions{})
+	if err != nil {
+		return nil, err
+	}
+	for _, slice := range slices.Items {
+		svcName := slice.Labels[discoveryv1.LabelServiceName]
+		if svcName == "" || !headless[slice.Namespace+"/"+svcName] {
+			continue
+		}
+		key := fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(svcName, "_", "-"), slice.Namespace)
+		for _, ep := range slice.Endpoints {
+			if ep.Conditions.Ready != nil && !*ep.Conditions.Ready {
+				continue
+			}
+			if len(ep.Addresses) > 0 {
+				results[key] = ep.Addresses[0]
+				break
+			}
+		}
+	}
+
 	return results, nil
+}
+
+//func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
+//	filter := fields.OneTermEqualSelector("spec.nodeName", os.Getenv("NODE_NAME")).String()
+//	pods, err := client.CoreV1().Pods("").List(context.Background(), metav1.ListOptions{
+//		FieldSelector: filter,
+//	})
+//	if err != nil {
+//		return
+//	}
+//	results = make(IPsAndServices)
+//	for _, pod := range pods.Items {
+//		ip := pod.Status.PodIP
+//		results[fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(ip, ".", "-"), pod.Namespace)] = ip
+//	}
+//	services, err := client.CoreV1().Services("").List(context.Background(), metav1.ListOptions{
+//		FieldSelector: filter,
+//	})
+//	if err != nil {
+//		return
+//	}
+//	for _, service := range services.Items {
+//		results[fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(service.Name, "_", "-"), service.Namespace)] = service.Spec.ClusterIP
+//	}
+//	return results, nil
+//}
+
+func ipv4Addrs(ep discoveryv1.Endpoint) []string {
+	var out []string
+	for _, addr := range ep.Addresses {
+		if ip := net.ParseIP(addr); ip != nil && ip.To4() != nil {
+			out = append(out, addr)
+		}
+	}
+	return out
 }
 
 func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMutex) (err error) {
 	targetNode := os.Getenv("NODE_NAME")
-	factory := informers.NewSharedInformerFactoryWithOptions(client, 1*time.Second, informers.WithTweakListOptions(func(opts *metav1.ListOptions) {
-		opts.FieldSelector = fields.OneTermEqualSelector("spec.nodeName", targetNode).String()
-	}))
+	factory := informers.NewSharedInformerFactory(client, 1*time.Second)
+	//factory := informers.NewSharedInformerFactoryWithOptions(client, 1*time.Second, informers.WithTweakListOptions(func(opts *metav1.ListOptions) {
+	//	opts.FieldSelector = fields.OneTermEqualSelector("spec.nodeName", targetNode).String()
+	//}))
 	podInformer := factory.Core().V1().Pods().Informer()
 	svcInformer := factory.Core().V1().Services().Informer()
+	endpointInformer := factory.Discovery().V1().EndpointSlices().Informer()
 	_, err = podInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
 		AddFunc: func(obj interface{}) {
 			pod, ok := obj.(*corev1.Pod)
-			if !ok || pod.Status.PodIP == "" {
+			if !ok || pod.Status.PodIP == "" || pod.Spec.NodeName != targetNode {
 				return
 			}
 			mu.Lock()
@@ -127,7 +208,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 		},
 		DeleteFunc: func(obj interface{}) {
 			pod, ok := obj.(*corev1.Pod)
-			if !ok || pod.Status.PodIP == "" {
+			if !ok || pod.Status.PodIP == "" || pod.Spec.NodeName != targetNode {
 				return
 			}
 			mu.Lock()
@@ -176,6 +257,52 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 	if err != nil {
 		return err
 	}
+
+	setEndpoint := func(obj interface{}) {
+		slice, ok := obj.(*discoveryv1.EndpointSlice)
+		if !ok {
+			return
+		}
+		key := slice.Labels[discoveryv1.LabelServiceName] + ".endpoints"
+		addr := ""
+		for _, ep := range slice.Endpoints {
+			if ep.NodeName == nil || *ep.NodeName != targetNode {
+				continue
+			}
+			if addrs := ipv4Addrs(ep); len(addrs) > 0 {
+				addr = addrs[0]
+				break
+			}
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		if addr == "" {
+			delete((*ips), key)
+			return
+		}
+		(*ips)[key] = addr
+	}
+
+	_, err = endpointInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
+		AddFunc:    setEndpoint,
+		UpdateFunc: func(oldObj, newObj interface{}) { setEndpoint(newObj) },
+		DeleteFunc: func(obj interface{}) {
+			slice, ok := obj.(*discoveryv1.EndpointSlice)
+			if !ok {
+				return
+			}
+			mu.Lock()
+			delete((*ips), slice.Labels[discoveryv1.LabelServiceName]+".endpoints")
+			mu.Unlock()
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	stop := make(chan struct{})
+	factory.Start(stop)
+	cache.WaitForCacheSync(stop, podInformer.HasSynced, svcInformer.HasSynced, endpointInformer.HasSynced)
 
 	return err
 }

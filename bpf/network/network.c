@@ -41,5 +41,8 @@ SEC("tc") int to_wg(struct __sk_buff *skb) {
   if (!wg_ifindex) {
     return TC_ACT_OK;
   }
+  if (bpf_skb_adjust_room(skb, -(int)sizeof(struct ethhdr), BPF_ADJ_ROOM_MAC,
+                          0) < 0)
+    return TC_ACT_SHOT;
   return bpf_redirect(*wg_ifindex, 0);
 }

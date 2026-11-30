@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"errors"
+
+	"charm.land/log/v2"
 	wg "github.com/Ceald1/dalgona/app/wireguard"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
 	corev1 "k8s.io/api/core/v1"
@@ -91,6 +93,7 @@ func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
 		if ip == "" || pod.Spec.HostNetwork {
 			continue
 		}
+		log.Info(fmt.Sprintf("discovered pod %s in namespace %s", pod.Name, pod.Namespace))
 		results[fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(ip, ".", "-"), pod.Namespace)] = ip
 	}
 
@@ -102,6 +105,7 @@ func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
 	headless := make(map[string]bool) // key: "<name>.<namespace>"
 	for _, service := range services.Items {
 		name := strings.ReplaceAll(service.Name, "_", "-")
+		log.Info(fmt.Sprintf("discovered service %s in namespace %s", name, service.Namespace))
 		switch service.Spec.ClusterIP {
 		case "":
 			continue
@@ -127,6 +131,7 @@ func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
 			if ep.Conditions.Ready != nil && !*ep.Conditions.Ready {
 				continue
 			}
+			log.Info(fmt.Sprintf("discovered endpoint %s", ep.Addresses))
 			if len(ep.Addresses) > 0 {
 				results[key] = ep.Addresses[0]
 				break
@@ -189,6 +194,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			(*ips)[pod.Name] = pod.Status.PodIP
+			log.Info(fmt.Sprintf("added pod %s", pod.Name))
 			mu.Unlock()
 		},
 		UpdateFunc: func(oldObj, newObj interface{}) {
@@ -203,6 +209,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			mu.Lock()
 			delete((*ips), oldPod.Name)
 			(*ips)[pod.Name] = pod.Status.PodIP
+			log.Info(fmt.Sprintf("updated pod %s", pod.Name))
 			mu.Unlock()
 
 		},
@@ -213,6 +220,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			delete((*ips), pod.Name)
+			log.Info(fmt.Sprintf("removed pod %s", pod.Name))
 			mu.Unlock()
 		},
 	})
@@ -227,6 +235,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			(*ips)[svc.Name] = svc.Spec.ClusterIP
+			log.Info(fmt.Sprintf("added service: %s", svc.Name))
 			mu.Unlock()
 		},
 		UpdateFunc: func(oldObj, newObj interface{}) {
@@ -241,6 +250,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			mu.Lock()
 			delete((*ips), oldsvc.Name)
 			(*ips)[svc.Name] = svc.Spec.ClusterIP
+			log.Info(fmt.Sprintf("updated service %s", svc.Name))
 			mu.Unlock()
 
 		},
@@ -251,6 +261,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			delete((*ips), svc.Name)
+			log.Info(fmt.Sprintf("removed service %s", svc.Name))
 			mu.Unlock()
 		},
 	})
@@ -281,11 +292,14 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			return
 		}
 		(*ips)[key] = addr
+		log.Info(fmt.Sprintf("updated/added endpoint %s", addr))
 	}
 
 	_, err = endpointInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
-		AddFunc:    setEndpoint,
-		UpdateFunc: func(oldObj, newObj interface{}) { setEndpoint(newObj) },
+		AddFunc: setEndpoint,
+		UpdateFunc: func(oldObj, newObj interface{}) {
+			setEndpoint(newObj)
+		},
 		DeleteFunc: func(obj interface{}) {
 			slice, ok := obj.(*discoveryv1.EndpointSlice)
 			if !ok {
@@ -293,6 +307,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			delete((*ips), slice.Labels[discoveryv1.LabelServiceName]+".endpoints")
+			log.Info(fmt.Sprintf("removed endpoint %s", slice.Name))
 			mu.Unlock()
 		},
 	})

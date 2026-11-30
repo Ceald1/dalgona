@@ -97,7 +97,8 @@ func ensureInterface() error {
 	if err := netlink.LinkAdd(link); err != nil {
 		return fmt.Errorf("create %s: %w", ifaceName, err)
 	}
-	return nil
+	err := netlink.LinkSetUp(link)
+	return err
 }
 
 func ImportKey(key []byte) (importedKey wgtypes.Key, err error) {

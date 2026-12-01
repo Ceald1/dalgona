@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	rand "math/rand/v2"
+	"net"
 	"net/netip"
 	"os"
 	"os/signal"
@@ -19,6 +20,7 @@ import (
 	dK8s "github.com/Ceald1/dalgona/app/k8s_d"
 	wireguard "github.com/Ceald1/dalgona/app/wireguard"
 	"github.com/cilium/ebpf"
+	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/rlimit"
 	"golang.zx2c4.com/wireguard/wgctrl"
 	"golang.zx2c4.com/wireguard/wgctrl/wgtypes"
@@ -154,6 +156,37 @@ func startPeriodicTask(ctx context.Context, interval time.Duration, client *K.Cl
 	}()
 }
 
+func setupMaps(objs *network_bpf.NetworkObjects, podCIDR, wgIface string) error {
+	if podCIDR == "" {
+		podCIDR = "10.42.0.0/16" // k3s default
+	}
+	prefix, err := netip.ParsePrefix(podCIDR)
+	if err != nil {
+		return err
+	}
+	netB := prefix.Masked().Addr().As4()
+	maskB := net.CIDRMask(prefix.Bits(), 32)
+
+	wg, err := net.InterfaceByName(wgIface)
+	if err != nil {
+		return err
+	}
+
+	key := func(s string) (k [256]byte) { copy(k[:], s); return }
+
+	// __be32 values: in-memory bytes must be in network order
+	if err := objs.NetInfo.Put(key("net"), binary.NativeEndian.Uint32(netB[:])); err != nil {
+		return fmt.Errorf("put net: %w", err)
+	}
+	if err := objs.NetInfo.Put(key("mask"), binary.NativeEndian.Uint32(maskB)); err != nil {
+		return fmt.Errorf("put mask: %w", err)
+	}
+	if err := objs.WgInfo.Put(key("wg_index"), uint32(wg.Index)); err != nil {
+		return fmt.Errorf("put wg_index: %w", err)
+	}
+	return nil
+}
+
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -201,6 +234,24 @@ func main() {
 		log.Fatal("failed to load objects: %v", err)
 	}
 	defer objs.Close()
+	if err := setupMaps(&objs, os.Getenv("POD_CIDR"), "dalgona_wg0"); err != nil {
+		log.Fatal("failed to set up maps: %v", err)
+	}
+
+	// ADDED: attach the program this process loaded
+	cni, err := net.InterfaceByName("cni0")
+	if err != nil {
+		log.Fatal(err)
+	}
+	l, err := link.AttachTCX(link.TCXOptions{
+		Interface: cni.Index,
+		Program:   objs.ToWg,
+		Attach:    ebpf.AttachTCXIngress,
+	})
+	if err != nil {
+		log.Fatal("failed to attach: %v", err)
+	}
+	defer l.Close()
 
 	GetPodIPs(ctx, k8sClient, &objs.NetworkMaps)
 }

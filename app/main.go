@@ -279,6 +279,7 @@ func main() {
 		log.Fatal(fmt.Sprintf("failed to make a new config: %s", err))
 	}
 	defer wgClient.Close()
+	IPTables.DisableRPFilter("cni0", "dalgona_wg0")
 	if err := IPTables.EnsureForwardRules("dalgona_wg0"); err != nil {
 		log.Fatal("failed to install forward rules: %v", err)
 	}

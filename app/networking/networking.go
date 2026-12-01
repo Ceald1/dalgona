@@ -2,6 +2,7 @@ package networking
 
 import (
 	"fmt"
+	"os"
 
 	"charm.land/log/v2"
 	"github.com/coreos/go-iptables/iptables"
@@ -37,6 +38,15 @@ func RemoveForwardRules(iface string) {
 	for _, r := range ForwardRules(iface) {
 		if err := ipt.DeleteIfExists("filter", "FORWARD", r...); err != nil {
 			log.Warn("failed to remove %v: %v", r, err)
+		}
+	}
+}
+
+func DisableRPFilter(ifaces ...string) {
+	for _, i := range ifaces {
+		p := "/proc/sys/net/ipv4/conf/" + i + "/rp_filter"
+		if err := os.WriteFile(p, []byte("0"), 0644); err != nil {
+			log.Warn("rp_filter %s: %v", i, err)
 		}
 	}
 }

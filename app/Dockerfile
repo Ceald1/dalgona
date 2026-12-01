@@ -30,8 +30,10 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     go build -trimpath -ldflags="-s -w" -o /out/app .
 
 # ---- runtime stage ----
-FROM gcr.io/distroless/static-debian12
+FROM debian:latest
 COPY --from=build /out/app /app
+RUN apt-get update && apt-get install -y --no-install-recommends iptables \
+    && rm -rf /var/lib/apt/lists/*
 CMD ["/app"]
 
 

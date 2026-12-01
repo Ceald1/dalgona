@@ -72,6 +72,18 @@ func GetPodIPs(ctx context.Context, client *K.Clientset, bpfHandle *network_bpf.
 	prev := map[uint32]struct{}{}
 
 	for {
+		if iface, err := net.InterfaceByName("cni0"); err == nil {
+			if addrs, err := iface.Addrs(); err == nil {
+				for _, a := range addrs {
+					if ipn, ok := a.(*net.IPNet); ok && ipn.IP.To4() != nil {
+						mu.Lock()
+						ips["cni0-gateway"] = ipn.IP.String()
+						mu.Unlock()
+						break
+					}
+				}
+			}
+		}
 		select {
 		case <-ctx.Done():
 			log.Info("Stopping loop and shutting down watcher...")

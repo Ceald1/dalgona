@@ -25,7 +25,7 @@ func EnsureForwardRules(iface string) error {
 		if err := ipt.InsertUnique("filter", "FORWARD", 1, r...); err != nil {
 			return fmt.Errorf("insert %v: %w", r, err)
 		}
-	}
+	} // TODO: need to add sudo iptables -I FORWARD 1 -i dalgona_wg0 -j ACCEPT && sudo iptables -I FORWARD 1 -o dalgona_wg0 -j ACCEPT
 	return nil
 }
 

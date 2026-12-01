@@ -17,9 +17,10 @@ var (
 )
 
 func ifname(s string) []byte {
-	b := make([]byte, 16) // IFNAMSIZ
-	copy(b, s+"\x00")
-	return b
+	return []byte(s)
+	// b := make([]byte, 16) // IFNAMSIZ
+	// copy(b, s+"\x00")
+	// return b
 }
 
 func acceptOn(t *nftables.Table, ch *nftables.Chain, key expr.MetaKey, iface string, tag []byte) *nftables.Rule {

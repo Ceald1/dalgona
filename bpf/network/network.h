@@ -71,12 +71,14 @@ struct {
   __uint(type, BPF_MAP_TYPE_HASH);
   __type(key, str_key);
   __type(value, __be32);
-  __uint(max_entries, 2);
+  __uint(max_entries, 4);
 
 } net_info SEC(".maps");
 
 const char NET[MAX_LEN] = "net";
 const char MASK[MAX_LEN] = "mask";
+const char LNET[MAX_LEN] = "lnet";
+const char LMASK[MAX_LEN] = "lmask";
 
 struct {
   __uint(type, BPF_MAP_TYPE_HASH);

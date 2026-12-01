@@ -30,12 +30,18 @@ SEC("tc") int to_wg(struct __sk_buff *skb) {
 
   __be32 *net_be = bpf_map_lookup_elem(&net_info, &NET);
   __be32 *mask_be = bpf_map_lookup_elem(&net_info, &MASK);
+  __be32 *lnet = bpf_map_lookup_elem(&net_info, &LNET);
+  __be32 *lmask = bpf_map_lookup_elem(&net_info, &LMASK);
   if (!net_be || !mask_be) /* <-- this is what's missing */
     return TC_ACT_OK;
 
+  if (!lnet || !lmask)
+    return TC_ACT_OK; /* maps not ready: don't intercept */
   if (!is_ip_in_cidr(ip->daddr, *net_be, *mask_be)) {
     return TC_ACT_OK;
   }
+  if (is_ip_in_cidr(ip->daddr, *lnet, *lmask)) /* this node's own subnet */
+    return TC_ACT_OK;
 
   __u32 *wg_ifindex = bpf_map_lookup_elem(&wg_info, &WGI);
   if (!wg_ifindex) {

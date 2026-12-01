@@ -168,32 +168,77 @@ func startPeriodicTask(ctx context.Context, interval time.Duration, client *K.Cl
 	}()
 }
 
+func strKey(s string) network_bpf.NetworkStrKey {
+	var k network_bpf.NetworkStrKey
+	for i := 0; i < len(s) && i < len(k.Name)-1; i++ {
+		k.Name[i] = int8(s[i])
+	}
+	return k
+}
+
+// be32 returns a uint32 whose in-memory bytes are in network order,
+// which is what ip->daddr holds in the BPF program.
+func be32(b []byte) uint32 {
+	return binary.NativeEndian.Uint32(b)
+}
+
+func localSubnet() (netB [4]byte, mask net.IPMask, err error) {
+	iface, err := net.InterfaceByName("cni0")
+	if err != nil {
+		return
+	}
+	addrs, err := iface.Addrs()
+	if err != nil {
+		return
+	}
+	for _, a := range addrs {
+		ipn, ok := a.(*net.IPNet)
+		if !ok || ipn.IP.To4() == nil {
+			continue
+		}
+		copy(netB[:], ipn.IP.To4().Mask(ipn.Mask))
+		return netB, ipn.Mask, nil
+	}
+	return netB, nil, fmt.Errorf("no IPv4 address on cni0")
+}
+
 func setupMaps(objs *network_bpf.NetworkObjects, podCIDR, wgIface string) error {
 	if podCIDR == "" {
 		podCIDR = "10.42.0.0/16" // k3s default
 	}
 	prefix, err := netip.ParsePrefix(podCIDR)
 	if err != nil {
-		return err
+		return fmt.Errorf("parse pod cidr: %w", err)
 	}
-	netB := prefix.Masked().Addr().As4()
-	maskB := net.CIDRMask(prefix.Bits(), 32)
+	pn := prefix.Masked().Addr().As4()
+	pm := net.CIDRMask(prefix.Bits(), 32)
 
-	wg, err := net.InterfaceByName(wgIface)
+	ln, lm, err := localSubnet()
 	if err != nil {
 		return err
 	}
 
-	key := func(s string) (k [256]byte) { copy(k[:], s); return }
+	wg, err := net.InterfaceByName(wgIface)
+	if err != nil {
+		return fmt.Errorf("find %s: %w", wgIface, err)
+	}
 
-	// __be32 values: in-memory bytes must be in network order
-	if err := objs.NetInfo.Put(key("net"), binary.NativeEndian.Uint32(netB[:])); err != nil {
-		return fmt.Errorf("put net: %w", err)
+	puts := []struct {
+		name string
+		val  uint32
+	}{
+		{"net", be32(pn[:])},
+		{"mask", be32(pm)},
+		{"lnet", be32(ln[:])},
+		{"lmask", be32(lm)},
 	}
-	if err := objs.NetInfo.Put(key("mask"), binary.NativeEndian.Uint32(maskB)); err != nil {
-		return fmt.Errorf("put mask: %w", err)
+	for _, p := range puts {
+		if err := objs.NetInfo.Put(strKey(p.name), p.val); err != nil {
+			return fmt.Errorf("put %s: %w", p.name, err)
+		}
 	}
-	if err := objs.WgInfo.Put(key("wg_index"), uint32(wg.Index)); err != nil {
+	// ifindex is a plain host-order u32
+	if err := objs.WgInfo.Put(strKey("wg_index"), uint32(wg.Index)); err != nil {
 		return fmt.Errorf("put wg_index: %w", err)
 	}
 	return nil

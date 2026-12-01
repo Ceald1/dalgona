@@ -10,9 +10,9 @@ vagrant ssh k3s-agent2 -c "sudo systemctl reboot"
 sleep 10
 
 
-vagrant ssh k3s-server -c "sudo apt update -y ;sudo apt install build-essential git curl wireguard tcpdump net-tools -y"
-vagrant ssh k3s-agent1 -c "sudo apt update -y ;sudo apt install build-essential git curl wireguard tcpdump net-tools -y"
-vagrant ssh k3s-agent2 -c "sudo apt update -y ;sudo apt install build-essential git curl wireguard tcpdump net-tools -y"
+vagrant ssh k3s-server -c "sudo apt update -y ;sudo apt install build-essential git curl wireguard tcpdump net-tools bpftool -y"
+vagrant ssh k3s-agent1 -c "sudo apt update -y ;sudo apt install build-essential git curl wireguard tcpdump net-tools bpftool -y"
+vagrant ssh k3s-agent2 -c "sudo apt update -y ;sudo apt install build-essential git curl wireguard tcpdump net-tools bpftool -y"
 
 
 k3sup install \

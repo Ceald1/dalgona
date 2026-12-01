@@ -451,7 +451,7 @@ func GetPeers(client *kubernetes.Clientset) (peers []wg.Peer, err error) {
 		peer := wg.Peer{
 			Endpoint:   &net.UDPAddr{IP: endpoint, Port: port},
 			PublicKey:  pubKey,
-			AllowedIPs: []string{os.Getenv("CIDR")},
+			AllowedIPs: []string{node.Spec.PodCIDR},
 		}
 		peers = append(peers, peer)
 	}

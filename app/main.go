@@ -294,6 +294,7 @@ func main() {
 			case <-ctx.Done():
 				return
 			case <-t.C:
+				IPTables.DisableRPFilter("cni0", "dalgona_wg0")
 				if err := IPTables.EnsureForwardRules("dalgona_wg0"); err != nil {
 					log.Warn("failed to re-ensure forward rules: %v", err)
 				}

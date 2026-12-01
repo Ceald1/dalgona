@@ -21,11 +21,21 @@ func EnsureForwardRules(iface string) error {
 	if err != nil {
 		return err
 	}
-	for _, r := range ForwardRules(iface) {
-		if err := ipt.InsertUnique("filter", "FORWARD", 1, r...); err != nil {
-			return fmt.Errorf("insert %v: %w", r, err)
+	rules := [][]string{
+		{"-i", iface, "-j", "ACCEPT"},
+		{"-o", iface, "-j", "ACCEPT"},
+	}
+	for _, rule := range rules {
+		// InsertUnique inserts at position 1 only if the rule does not already exist
+		if err := ipt.InsertUnique("filter", "FORWARD", 1, rule...); err != nil {
+			return fmt.Errorf("insert rule %v: %w", rule, err)
 		}
-	} // TODO: need to add sudo iptables -I FORWARD 1 -i dalgona_wg0 -j ACCEPT && sudo iptables -I FORWARD 1 -o dalgona_wg0 -j ACCEPT
+	}
+	//for _, r := range ForwardRules(iface) {
+	//	if err := ipt.InsertUnique("filter", "FORWARD", 1, r...); err != nil {
+	//		return fmt.Errorf("insert %v: %w", r, err)
+	//	}
+	//} // TODO: need to add sudo iptables -I FORWARD 1 -i dalgona_wg0 -j ACCEPT && sudo iptables -I FORWARD 1 -o dalgona_wg0 -j ACCEPT
 	return nil
 }
 

@@ -18,6 +18,7 @@ import (
 	log "charm.land/log/v2"
 	network_bpf "github.com/Ceald1/dalgona/app/bpf/network"
 	dK8s "github.com/Ceald1/dalgona/app/k8s_d"
+	IPTables "github.com/Ceald1/dalgona/app/networking"
 	wireguard "github.com/Ceald1/dalgona/app/wireguard"
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
@@ -278,6 +279,26 @@ func main() {
 		log.Fatal(fmt.Sprintf("failed to make a new config: %s", err))
 	}
 	defer wgClient.Close()
+	if err := IPTables.EnsureForwardRules("dalgona_wg0"); err != nil {
+		log.Fatal("failed to install forward rules: %v", err)
+	}
+	defer IPTables.RemoveForwardRules("dalgona_wg0")
+
+	// kube-proxy and kube-router rewrite FORWARD periodically, so re-check
+	go func() {
+		t := time.NewTicker(30 * time.Second)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				if err := IPTables.EnsureForwardRules("dalgona_wg0"); err != nil {
+					log.Warn("failed to re-ensure forward rules: %v", err)
+				}
+			}
+		}
+	}()
 
 	var confMu sync.Mutex
 	startPeriodicTask(ctx, 2*time.Second, k8sClient, &conf, &confMu, wgClient)

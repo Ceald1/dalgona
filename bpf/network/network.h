@@ -88,6 +88,18 @@ struct {
 } wg_info SEC(".maps");
 
 const char WGI[MAX_LEN] = "wg_index";
+#define ONE_SEC_NS 1000000000ULL
+const char TIME_ELAPSED_KEY[MAX_LEN] = "time_elapsed";
+const char NUM_PACKETS_KEY[MAX_LEN] = "number_of_packets";
+
+struct {
+  __uint(type, BPF_MAP_TYPE_HASH);
+  __type(key, str_key);
+  __type(value, __u64);
+  __uint(
+      max_entries,
+      2); // number of packets being processed and time elapsed since last check
+} metrics_packets_per_second SEC(".maps");
 
 // struct key_network {
 //   char str[MAX_LEN];

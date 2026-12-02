@@ -1,5 +1,6 @@
 // go:build ignore
 #include "network.h"
+#include <bpf/bpf_helpers.h>
 
 static __always_inline bool is_ip_in_cidr(__be32 ip, __be32 net, __be32 mask) {
   return (ip & mask) == (net & mask);
@@ -47,6 +48,31 @@ SEC("tc") int to_wg(struct __sk_buff *skb) {
   if (!wg_ifindex) {
     return TC_ACT_OK;
   }
+  // update the metrics
+
+  __u64 *time_elapsed =
+      bpf_map_lookup_elem(&metrics_packets_per_second, &TIME_ELAPSED_KEY);
+  __u64 now = bpf_ktime_get_ns();
+  bpf_map_update_elem(&metrics_packets_per_second, &TIME_ELAPSED_KEY, &now,
+                      BPF_ANY);
+  if (time_elapsed) {
+    if (now - *time_elapsed >= ONE_SEC_NS) {
+      __u64 num_packets = 1;
+      bpf_map_update_elem(&metrics_packets_per_second, &NUM_PACKETS_KEY,
+                          &num_packets, BPF_ANY);
+    } else {
+      __u64 *num_packets =
+          bpf_map_lookup_elem(&metrics_packets_per_second, &NUM_PACKETS_KEY);
+      num_packets = num_packets + 1;
+      bpf_map_update_elem(&metrics_packets_per_second, &NUM_PACKETS_KEY,
+                          &num_packets, BPF_ANY);
+    }
+  } else {
+    __u64 num_packets = 1;
+    bpf_map_update_elem(&metrics_packets_per_second, &NUM_PACKETS_KEY,
+                        &num_packets, BPF_ANY);
+  }
+
   // if (bpf_skb_adjust_room(skb, -(int)sizeof(struct ethhdr), BPF_ADJ_ROOM_MAC,
   //                         0) < 0)
   //   return TC_ACT_SHOT;

@@ -425,6 +425,7 @@ func main() {
 		for {
 			time.Sleep(time.Duration(time.Millisecond * 100))
 			metrics.UpdateMetricsSecret(k8sClient, &objs)
+			log.Info("sleeping for 0.1 seconds")
 		}
 	}()
 

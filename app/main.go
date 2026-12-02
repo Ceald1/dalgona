@@ -18,6 +18,7 @@ import (
 	LOG "charm.land/log/v2"
 	network_bpf "github.com/Ceald1/dalgona/app/bpf/network"
 	dK8s "github.com/Ceald1/dalgona/app/k8s_d"
+	metrics "github.com/Ceald1/dalgona/app/metrics"
 	IPTables "github.com/Ceald1/dalgona/app/networking"
 	wireguard "github.com/Ceald1/dalgona/app/wireguard"
 	"github.com/cilium/ebpf"
@@ -420,6 +421,12 @@ func main() {
 		log.Fatal("failed to attach: %v", err)
 	}
 	defer l.Close()
+	go func() {
+		for {
+			time.Sleep(time.Duration(time.Millisecond * 100))
+			metrics.UpdateMetricsSecret(k8sClient, &objs)
+		}
+	}()
 
 	GetPodIPs(ctx, k8sClient, &objs.NetworkMaps)
 }

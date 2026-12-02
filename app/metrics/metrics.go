@@ -1,0 +1,46 @@
+package metrics
+
+import (
+	"context"
+	"fmt"
+	"os"
+
+	"charm.land/log/v2"
+	"github.com/Ceald1/dalgona/app/bpf/network"
+	"github.com/Ceald1/dalgona/app/k8s_d"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
+)
+
+func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkObjects) {
+	metrics := bpfObjs.MetricsPacketsPerSecond
+	if metrics == nil {
+		log.Fatal("nil map")
+	}
+	secretName := fmt.Sprintf("%s-metrics", os.Getenv("NODE_NAME"))
+	var number_of_packets uint64
+	err := metrics.Lookup(network.NetworkVarNUM_PACKETS_KEY, &number_of_packets)
+	if err != nil {
+		log.Fatal(err.Error())
+	}
+	secret, err := client.CoreV1().Secrets(k8s_d.NS).Get(context.Background(), secretName, v1.GetOptions{})
+	if err != nil {
+		secret = &corev1.Secret{Data: map[string][]byte{
+			"number_of_packets_second": []byte(fmt.Sprintf("%d", number_of_packets)),
+		},
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      secretName,
+				Namespace: k8s_d.NS,
+			}}
+		_, err = client.CoreV1().Secrets(k8s_d.NS).Create(context.Background(), secret, v1.CreateOptions{})
+	}
+	secret.Data = make(map[string][]byte)
+	secret.Data["number_of_packets_second"] = []byte(fmt.Sprintf("%d", number_of_packets))
+	_, err = client.CoreV1().Secrets(k8s_d.NS).Update(context.Background(), secret, v1.UpdateOptions{})
+	if err != nil {
+		log.Fatal(err.Error())
+	}
+	log.Info(fmt.Sprintf("currently at %d packets being sent", number_of_packets))
+}

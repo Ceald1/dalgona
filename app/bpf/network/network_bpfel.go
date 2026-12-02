@@ -22,15 +22,20 @@ type NetworkStrKey struct {
 //
 // Used for safe lookups in a Collection or CollectionSpec.
 const (
-	NetworkMapIpsMap    = "ips_map"
-	NetworkMapNetInfo   = "net_info"
-	NetworkMapWgInfo    = "wg_info"
-	NetworkProgToWg     = "to_wg"
-	NetworkVarMASK      = "MASK"
-	NetworkVarNET       = "NET"
-	NetworkVarWGI       = "WGI"
-	NetworkVarPidFilter = "pid_filter"
-	NetworkVarStrKey    = "str_key"
+	NetworkMapIpsMap                  = "ips_map"
+	NetworkMapMetricsPacketsPerSecond = "metrics_packets_per_second"
+	NetworkMapNetInfo                 = "net_info"
+	NetworkMapWgInfo                  = "wg_info"
+	NetworkProgToWg                   = "to_wg"
+	NetworkVarLMASK                   = "LMASK"
+	NetworkVarLNET                    = "LNET"
+	NetworkVarMASK                    = "MASK"
+	NetworkVarNET                     = "NET"
+	NetworkVarNUM_PACKETS_KEY         = "NUM_PACKETS_KEY"
+	NetworkVarTIME_ELAPSED_KEY        = "TIME_ELAPSED_KEY"
+	NetworkVarWGI                     = "WGI"
+	NetworkVarPidFilter               = "pid_filter"
+	NetworkVarStrKey                  = "str_key"
 )
 
 // LoadNetwork returns the embedded CollectionSpec for Network.
@@ -82,20 +87,25 @@ type NetworkProgramSpecs struct {
 //
 // It can be passed ebpf.CollectionSpec.Assign.
 type NetworkMapSpecs struct {
-	IpsMap  *ebpf.MapSpec `ebpf:"ips_map"`
-	NetInfo *ebpf.MapSpec `ebpf:"net_info"`
-	WgInfo  *ebpf.MapSpec `ebpf:"wg_info"`
+	IpsMap                  *ebpf.MapSpec `ebpf:"ips_map"`
+	MetricsPacketsPerSecond *ebpf.MapSpec `ebpf:"metrics_packets_per_second"`
+	NetInfo                 *ebpf.MapSpec `ebpf:"net_info"`
+	WgInfo                  *ebpf.MapSpec `ebpf:"wg_info"`
 }
 
 // NetworkVariableSpecs contains global variables before they are loaded into the kernel.
 //
 // It can be passed ebpf.CollectionSpec.Assign.
 type NetworkVariableSpecs struct {
-	MASK      *ebpf.VariableSpec `ebpf:"MASK"`
-	NET       *ebpf.VariableSpec `ebpf:"NET"`
-	WGI       *ebpf.VariableSpec `ebpf:"WGI"`
-	PidFilter *ebpf.VariableSpec `ebpf:"pid_filter"`
-	StrKey    *ebpf.VariableSpec `ebpf:"str_key"`
+	LMASK            *ebpf.VariableSpec `ebpf:"LMASK"`
+	LNET             *ebpf.VariableSpec `ebpf:"LNET"`
+	MASK             *ebpf.VariableSpec `ebpf:"MASK"`
+	NET              *ebpf.VariableSpec `ebpf:"NET"`
+	NUM_PACKETS_KEY  *ebpf.VariableSpec `ebpf:"NUM_PACKETS_KEY"`
+	TIME_ELAPSED_KEY *ebpf.VariableSpec `ebpf:"TIME_ELAPSED_KEY"`
+	WGI              *ebpf.VariableSpec `ebpf:"WGI"`
+	PidFilter        *ebpf.VariableSpec `ebpf:"pid_filter"`
+	StrKey           *ebpf.VariableSpec `ebpf:"str_key"`
 }
 
 // NetworkObjects contains all objects after they have been loaded into the kernel.
@@ -118,14 +128,16 @@ func (o *NetworkObjects) Close() error {
 //
 // It can be passed to LoadNetworkObjects or ebpf.CollectionSpec.LoadAndAssign.
 type NetworkMaps struct {
-	IpsMap  *ebpf.Map `ebpf:"ips_map"`
-	NetInfo *ebpf.Map `ebpf:"net_info"`
-	WgInfo  *ebpf.Map `ebpf:"wg_info"`
+	IpsMap                  *ebpf.Map `ebpf:"ips_map"`
+	MetricsPacketsPerSecond *ebpf.Map `ebpf:"metrics_packets_per_second"`
+	NetInfo                 *ebpf.Map `ebpf:"net_info"`
+	WgInfo                  *ebpf.Map `ebpf:"wg_info"`
 }
 
 func (m *NetworkMaps) Close() error {
 	return _NetworkClose(
 		m.IpsMap,
+		m.MetricsPacketsPerSecond,
 		m.NetInfo,
 		m.WgInfo,
 	)
@@ -135,11 +147,15 @@ func (m *NetworkMaps) Close() error {
 //
 // It can be passed to LoadNetworkObjects or ebpf.CollectionSpec.LoadAndAssign.
 type NetworkVariables struct {
-	MASK      *ebpf.Variable `ebpf:"MASK"`
-	NET       *ebpf.Variable `ebpf:"NET"`
-	WGI       *ebpf.Variable `ebpf:"WGI"`
-	PidFilter *ebpf.Variable `ebpf:"pid_filter"`
-	StrKey    *ebpf.Variable `ebpf:"str_key"`
+	LMASK            *ebpf.Variable `ebpf:"LMASK"`
+	LNET             *ebpf.Variable `ebpf:"LNET"`
+	MASK             *ebpf.Variable `ebpf:"MASK"`
+	NET              *ebpf.Variable `ebpf:"NET"`
+	NUM_PACKETS_KEY  *ebpf.Variable `ebpf:"NUM_PACKETS_KEY"`
+	TIME_ELAPSED_KEY *ebpf.Variable `ebpf:"TIME_ELAPSED_KEY"`
+	WGI              *ebpf.Variable `ebpf:"WGI"`
+	PidFilter        *ebpf.Variable `ebpf:"pid_filter"`
+	StrKey           *ebpf.Variable `ebpf:"str_key"`
 }
 
 // NetworkPrograms contains all programs after they have been loaded into the kernel.

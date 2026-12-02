@@ -28,21 +28,108 @@ import (
 	K "k8s.io/client-go/kubernetes"
 )
 
+const (
+	MAX_ROTATE_TIME = 300
+	MIN_ROTATE_TIME = 120
+)
+
 // ReloadKeys re-reads peers from the k8s secret into conf (mutex-protected).
-func ReloadKeys(client *K.Clientset, conf *wireguard.Conf, mu *sync.Mutex, wg_cfg *wgctrl.Client) {
-	peers, err := dK8s.GetPeers(client)
+func ReloadKeys(client *K.Clientset, conf *wireguard.Conf, mu *sync.RWMutex, wg_cfg *wgctrl.Client) {
+
+	var isUpdated bool = false
+	peerMap, err := dK8s.MakePeerMap(client)
 	if err != nil {
-		log.Warn(err.Error())
-		return
+		log.Fatal(err.Error())
 	}
-	mu.Lock()
-	conf.Peers = peers
-	mu.Unlock()
-	cfg, err := wireguard.NewClient(*conf)
+
+	go func() {
+		if err := dK8s.WatchKeyUpdates(client, &peerMap, &isUpdated, mu); err != nil {
+			log.Fatal(err.Error())
+		}
+	}()
+	for {
+		if isUpdated != false {
+			conf.Peers = make([]wireguard.Peer, 0)
+			mu.Lock()
+			for _, peer := range peerMap {
+				conf.Peers = append(conf.Peers, peer)
+			}
+			mu.Unlock()
+			cfg, err := wireguard.NewClient(*conf)
+			if err != nil {
+				log.Fatal(err.Error())
+			}
+			wg_cfg = cfg
+			isUpdated = false // reset isUpdated
+		}
+	}
+
+	// peers, err := dK8s.GetPeers(client)
+	// if err != nil {
+	// 	log.Warn(err.Error())
+	// 	return
+	// }
+	// mu.Lock()
+	// conf.Peers = peers
+	// mu.Unlock()
+	// cfg, err := wireguard.NewClient(*conf)
+	// if err != nil {
+	// 	log.Fatal("failed to create new config when reloading: %v", err)
+	// }
+	// wg_cfg = cfg
+}
+
+func NewConf() wireguard.Conf {
+	var conf wireguard.Conf
+	privkey, err := wgtypes.GeneratePrivateKey()
 	if err != nil {
-		log.Fatal("failed to create new config when reloading: %v", err)
+		log.Fatal(err)
 	}
-	wg_cfg = cfg
+	k8sClient, err := dK8s.NewClient()
+	if err != nil {
+		log.Fatal(err)
+	}
+	if err := dK8s.UpdateSecret(k8sClient, nil, &privkey); err != nil {
+		log.Fatal(err)
+	}
+	time.Sleep(time.Duration(rand.IntN(30)) * time.Second)
+
+	port, err := strconv.Atoi(os.Getenv("WG_PORT"))
+	if err != nil {
+		port = 51820 // default; err is intentionally not fatal
+	}
+	conf.Port = port
+	conf.PrivateKey = privkey
+
+	conf.Peers, err = dK8s.GetPeers(k8sClient)
+	if err != nil {
+		log.Fatal(fmt.Sprintf("failed to get peers: %v", err))
+	}
+	return conf
+}
+
+// rotate every 5 to 2 minutes (random) and make sure to run in go routine, function will also make a new wireguard client, will just update the pointer to it to prevent issues
+func RotateKeys(oldConf *wireguard.Conf, oldWGClient *wgctrl.Client) {
+	var mu sync.RWMutex
+	for {
+		interval := rand.IntN(MAX_ROTATE_TIME-MIN_ROTATE_TIME+1) + MIN_ROTATE_TIME
+		time.Sleep(time.Duration(interval) * time.Second)
+		mu.Lock()
+		newConf := NewConf()
+		*oldConf = newConf
+		var err error
+		newWGClient, err := wireguard.NewClient(*oldConf)
+		if err != nil {
+			log.Warn(err.Error())
+			mu.Unlock()
+			continue
+		}
+		_ = oldWGClient.Close()
+		oldWGClient = newWGClient
+		mu.Unlock()
+
+	}
+
 }
 
 // GetPodIPs syncs the pod IP map into BPF until ctx is cancelled.
@@ -152,21 +239,6 @@ func ipv4ToBe32(ipStr string) (uint32, error) {
 	}
 	ip4 := addr.As4()
 	return binary.NativeEndian.Uint32(ip4[:]), nil
-}
-
-func startPeriodicTask(ctx context.Context, interval time.Duration, client *K.Clientset, conf *wireguard.Conf, mu *sync.Mutex, cfg *wgctrl.Client) {
-	ticker := time.NewTicker(interval)
-	go func() {
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				ReloadKeys(client, conf, mu, cfg)
-			}
-		}
-	}()
 }
 
 func strKey(s string) network_bpf.NetworkStrKey {
@@ -302,8 +374,12 @@ func main() {
 		}
 	}()
 
-	var confMu sync.Mutex
-	startPeriodicTask(ctx, 2*time.Second, k8sClient, &conf, &confMu, wgClient)
+	var confMu sync.RWMutex
+	ReloadKeys(k8sClient, &conf, &confMu, wgClient)
+	go func() {
+		RotateKeys(&conf, wgClient)
+	}()
+	//startPeriodicTask(ctx, 2*time.Second, k8sClient, &conf, &confMu, wgClient)
 
 	// load the BPF objects so IpsMap actually exists
 	if err := rlimit.RemoveMemlock(); err != nil {

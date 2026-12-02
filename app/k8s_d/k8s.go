@@ -93,7 +93,7 @@ func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
 		if ip == "" || pod.Spec.HostNetwork {
 			continue
 		}
-		log.Info(fmt.Sprintf("discovered pod %s in namespace %s", pod.Name, pod.Namespace))
+		//log.Info(fmt.Sprintf("discovered pod %s in namespace %s", pod.Name, pod.Namespace))
 		results[fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(ip, ".", "-"), pod.Namespace)] = ip
 	}
 
@@ -105,7 +105,7 @@ func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
 	headless := make(map[string]bool) // key: "<name>.<namespace>"
 	for _, service := range services.Items {
 		name := strings.ReplaceAll(service.Name, "_", "-")
-		log.Info(fmt.Sprintf("discovered service %s in namespace %s", name, service.Namespace))
+		//log.Info(fmt.Sprintf("discovered service %s in namespace %s", name, service.Namespace))
 		switch service.Spec.ClusterIP {
 		case "":
 			continue
@@ -131,7 +131,7 @@ func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
 			if ep.Conditions.Ready != nil && !*ep.Conditions.Ready {
 				continue
 			}
-			log.Info(fmt.Sprintf("discovered endpoint %s", ep.Addresses))
+			//log.Info(fmt.Sprintf("discovered endpoint %s", ep.Addresses))
 			if len(ep.Addresses) > 0 {
 				results[key] = ep.Addresses[0]
 				break
@@ -141,31 +141,6 @@ func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
 
 	return results, nil
 }
-
-//func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
-//	filter := fields.OneTermEqualSelector("spec.nodeName", os.Getenv("NODE_NAME")).String()
-//	pods, err := client.CoreV1().Pods("").List(context.Background(), metav1.ListOptions{
-//		FieldSelector: filter,
-//	})
-//	if err != nil {
-//		return
-//	}
-//	results = make(IPsAndServices)
-//	for _, pod := range pods.Items {
-//		ip := pod.Status.PodIP
-//		results[fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(ip, ".", "-"), pod.Namespace)] = ip
-//	}
-//	services, err := client.CoreV1().Services("").List(context.Background(), metav1.ListOptions{
-//		FieldSelector: filter,
-//	})
-//	if err != nil {
-//		return
-//	}
-//	for _, service := range services.Items {
-//		results[fmt.Sprintf("%s.%s.cluster.local", strings.ReplaceAll(service.Name, "_", "-"), service.Namespace)] = service.Spec.ClusterIP
-//	}
-//	return results, nil
-//}
 
 func ipv4Addrs(ep discoveryv1.Endpoint) []string {
 	var out []string
@@ -180,9 +155,7 @@ func ipv4Addrs(ep discoveryv1.Endpoint) []string {
 func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMutex) (err error) {
 	targetNode := os.Getenv("NODE_NAME")
 	factory := informers.NewSharedInformerFactory(client, 1*time.Second)
-	//factory := informers.NewSharedInformerFactoryWithOptions(client, 1*time.Second, informers.WithTweakListOptions(func(opts *metav1.ListOptions) {
-	//	opts.FieldSelector = fields.OneTermEqualSelector("spec.nodeName", targetNode).String()
-	//}))
+
 	podInformer := factory.Core().V1().Pods().Informer()
 	svcInformer := factory.Core().V1().Services().Informer()
 	endpointInformer := factory.Discovery().V1().EndpointSlices().Informer()
@@ -194,7 +167,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			(*ips)[pod.Name] = pod.Status.PodIP
-			log.Info(fmt.Sprintf("added pod %s", pod.Name))
+			//log.Info(fmt.Sprintf("added pod %s", pod.Name))
 			mu.Unlock()
 		},
 		UpdateFunc: func(oldObj, newObj interface{}) {
@@ -209,7 +182,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			mu.Lock()
 			delete((*ips), oldPod.Name)
 			(*ips)[pod.Name] = pod.Status.PodIP
-			log.Info(fmt.Sprintf("updated pod %s", pod.Name))
+			//log.Info(fmt.Sprintf("updated pod %s", pod.Name))
 			mu.Unlock()
 
 		},
@@ -220,7 +193,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			delete((*ips), pod.Name)
-			log.Info(fmt.Sprintf("removed pod %s", pod.Name))
+			//log.Info(fmt.Sprintf("removed pod %s", pod.Name))
 			mu.Unlock()
 		},
 	})
@@ -235,7 +208,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			(*ips)[svc.Name] = svc.Spec.ClusterIP
-			log.Info(fmt.Sprintf("added service: %s", svc.Name))
+			//log.Info(fmt.Sprintf("added service: %s", svc.Name))
 			mu.Unlock()
 		},
 		UpdateFunc: func(oldObj, newObj interface{}) {
@@ -250,7 +223,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			mu.Lock()
 			delete((*ips), oldsvc.Name)
 			(*ips)[svc.Name] = svc.Spec.ClusterIP
-			log.Info(fmt.Sprintf("updated service %s", svc.Name))
+			//log.Info(fmt.Sprintf("updated service %s", svc.Name))
 			mu.Unlock()
 
 		},
@@ -261,7 +234,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			delete((*ips), svc.Name)
-			log.Info(fmt.Sprintf("removed service %s", svc.Name))
+			//log.Info(fmt.Sprintf("removed service %s", svc.Name))
 			mu.Unlock()
 		},
 	})
@@ -292,7 +265,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			return
 		}
 		(*ips)[key] = addr
-		log.Info(fmt.Sprintf("updated/added endpoint %s", addr))
+		//log.Info(fmt.Sprintf("updated/added endpoint %s", addr))
 	}
 
 	_, err = endpointInformer.AddEventHandler(cache.ResourceEventHandlerFuncs{
@@ -307,7 +280,7 @@ func WatchIPs(client *kubernetes.Clientset, ips *IPsAndServices, mu *sync.RWMute
 			}
 			mu.Lock()
 			delete((*ips), slice.Labels[discoveryv1.LabelServiceName]+".endpoints")
-			log.Info(fmt.Sprintf("removed endpoint %s", slice.Name))
+			//log.Info(fmt.Sprintf("removed endpoint %s", slice.Name))
 			mu.Unlock()
 		},
 	})
@@ -365,43 +338,6 @@ func UpdateSecret(client *kubernetes.Clientset, cfg *wg.Conf, privkey *wgtypes.K
 	return err
 }
 
-//func UpdateSecret(client *kubernetes.Clientset, cfg *wg.Conf, privkey *wgtypes.Key) (err error) {
-//	SecretName := fmt.Sprintf("%s-%s", SecretNameBase, os.Getenv("NODE_NAME"))
-//	secret, err := client.CoreV1().Secrets(NS).Get(context.Background(), SecretName, metav1.GetOptions{})
-//	if apierrors.IsNotFound(err) {
-//		secret.Name = SecretName
-//
-//		if cfg != nil {
-//			secret = new(corev1.Secret)
-//			secret.Data = make(map[string][]byte, 0)
-//			secret.Data["pubKey"] = []byte(cfg.PrivateKey.PublicKey().String())
-//		} else {
-//			if privkey != nil {
-//				secret.Data["pubKey"] = []byte(privkey.PublicKey().String())
-//			} else {
-//				return fmt.Errorf("no key found")
-//			}
-//		}
-//		_, err = client.CoreV1().Secrets(NS).Create(context.Background(), secret, metav1.CreateOptions{})
-//		return err
-//	}
-//	if err != nil {
-//		return err
-//	}
-//	if cfg != nil {
-//		secret.Data["pubKey"] = []byte(cfg.PrivateKey.PublicKey().String())
-//	} else {
-//		if privkey != nil {
-//			secret.Data["pubKey"] = []byte(privkey.PublicKey().String())
-//		} else {
-//			return fmt.Errorf("no key found")
-//		}
-//	}
-//	_, err = client.CoreV1().Secrets(NS).Update(context.Background(), secret, metav1.UpdateOptions{})
-//
-//	return err
-//}
-
 func isNodeReady(node *corev1.Node) bool {
 	for _, condition := range node.Status.Conditions {
 		if condition.Type == corev1.NodeReady {
@@ -457,4 +393,92 @@ func GetPeers(client *kubernetes.Clientset) (peers []wg.Peer, err error) {
 	}
 
 	return peers, nil
+}
+
+func MakePeerMap(client *kubernetes.Clientset) (peerMap map[string]wg.Peer, err error) {
+	exclude := fmt.Sprintf("%s-%s", SecretNameBase, os.Getenv("NODE_NAME"))
+	secrets, err := client.CoreV1().Secrets(NS).List(context.Background(), metav1.ListOptions{})
+	peerMap = make(map[string]wg.Peer)
+	if err != nil {
+		return nil, err
+	}
+	for _, secret := range secrets.Items {
+		if strings.ToLower(secret.Name) == strings.ToLower(exclude) {
+			continue
+		}
+		var peer wg.Peer
+		nodeName := strings.Replace(secret.Name, fmt.Sprintf("%s-", SecretNameBase), "", 1)
+		node, err := client.CoreV1().Nodes().Get(context.Background(), nodeName, metav1.GetOptions{})
+		if err != nil {
+			log.Warn(err.Error())
+			return nil, err
+		}
+		endpoint := nodeEndpointIP(node)
+		port, err := strconv.Atoi(os.Getenv("WG_PORT"))
+		if err != nil {
+			log.Warn(err.Error())
+			return nil, err
+		}
+		secretData := secret.Data["pubKey"]
+		pubKey, err := wg.ImportKey(secretData)
+		if err != nil {
+			log.Warn(err.Error())
+			return nil, err
+		}
+		peer = wg.Peer{
+			Endpoint:   &net.UDPAddr{IP: endpoint, Port: port},
+			PublicKey:  pubKey,
+			AllowedIPs: []string{node.Spec.PodCIDR},
+		}
+		peerMap[secret.Name] = peer
+	}
+	return
+}
+
+func WatchKeyUpdates(client *kubernetes.Clientset, peerMap *map[string]wg.Peer, isUpdated *bool, mu *sync.RWMutex) (err error) {
+	factory := informers.NewSharedInformerFactoryWithOptions(client, 1*time.Second, informers.WithNamespace(NS))
+	exclude := fmt.Sprintf("%s-%s", SecretNameBase, os.Getenv("NODE_NAME"))
+	informer := factory.Core().V1().Secrets().Informer()
+	_, err = informer.AddEventHandler(
+		cache.ResourceEventHandlerFuncs{
+			UpdateFunc: func(oldObj, newObj interface{}) {
+				secret := newObj.(*corev1.Secret)
+				if strings.ToLower(secret.Name) == strings.ToLower(exclude) {
+					return
+				}
+				secretData := secret.Data["pubKey"]
+				pubKey, err := wg.ImportKey(secretData)
+				if err != nil {
+					log.Warn(err.Error())
+					return
+				}
+				port, err := strconv.Atoi(os.Getenv("WG_PORT"))
+				if err != nil {
+					log.Warn(err.Error())
+					return
+				}
+				nodeName := strings.Replace(secret.Name, fmt.Sprintf("%s-", SecretNameBase), "", 1)
+				node, err := client.CoreV1().Nodes().Get(context.Background(), nodeName, metav1.GetOptions{})
+				if err != nil {
+					log.Warn(err.Error())
+					return
+				}
+				endpoint := nodeEndpointIP(node)
+				peer := wg.Peer{
+					Endpoint:   &net.UDPAddr{IP: endpoint, Port: port},
+					PublicKey:  pubKey,
+					AllowedIPs: []string{node.Spec.PodCIDR},
+				}
+				mu.Lock()
+				(*peerMap)[secret.Name] = peer
+				*isUpdated = true
+				mu.Unlock()
+			},
+		},
+	)
+	stop := make(chan struct{})
+	factory.Start(stop)
+	cache.WaitForCacheSync(stop, informer.HasSynced)
+
+	return err
 }

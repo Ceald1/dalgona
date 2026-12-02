@@ -387,7 +387,7 @@ func main() {
 	}()
 
 	var confMu sync.RWMutex
-	ReloadKeys(k8sClient, &conf, &confMu, wgClient)
+	go ReloadKeys(k8sClient, &conf, &confMu, wgClient)
 	go func() {
 		RotateKeys(&conf, wgClient)
 	}()

@@ -29,8 +29,8 @@ import (
 )
 
 const (
-	MAX_ROTATE_TIME = 300
-	MIN_ROTATE_TIME = 120
+	MAX_ROTATE_TIME = 60 // TODO: change to 5 minutes
+	MIN_ROTATE_TIME = 30 // TODO: change to 2 minutes
 )
 
 // ReloadKeys re-reads peers from the k8s secret into conf (mutex-protected).
@@ -114,9 +114,11 @@ func RotateKeys(oldConf *wireguard.Conf, oldWGClient *wgctrl.Client) {
 	for {
 		interval := rand.IntN(MAX_ROTATE_TIME-MIN_ROTATE_TIME+1) + MIN_ROTATE_TIME
 		time.Sleep(time.Duration(interval) * time.Second)
+		log.Info("updating keys...")
 		mu.Lock()
 		newConf := NewConf()
 		*oldConf = newConf
+		log.Info("replaced old config")
 		var err error
 		newWGClient, err := wireguard.NewClient(*oldConf)
 		if err != nil {
@@ -124,9 +126,11 @@ func RotateKeys(oldConf *wireguard.Conf, oldWGClient *wgctrl.Client) {
 			mu.Unlock()
 			continue
 		}
+		log.Info("made a new client..")
 		_ = oldWGClient.Close()
 		oldWGClient = newWGClient
 		mu.Unlock()
+		log.Info("done!")
 
 	}
 

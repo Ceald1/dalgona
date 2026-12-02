@@ -29,8 +29,8 @@ import (
 )
 
 const (
-	MAX_ROTATE_TIME = 60 // TODO: change to 5 minutes
-	MIN_ROTATE_TIME = 30 // TODO: change to 2 minutes
+	MAX_ROTATE_TIME = 300
+	MIN_ROTATE_TIME = 120
 )
 
 var (

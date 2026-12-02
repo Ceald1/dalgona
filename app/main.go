@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"time"
 
-	log "charm.land/log/v2"
+	LOG "charm.land/log/v2"
 	network_bpf "github.com/Ceald1/dalgona/app/bpf/network"
 	dK8s "github.com/Ceald1/dalgona/app/k8s_d"
 	IPTables "github.com/Ceald1/dalgona/app/networking"
@@ -31,6 +31,13 @@ import (
 const (
 	MAX_ROTATE_TIME = 60 // TODO: change to 5 minutes
 	MIN_ROTATE_TIME = 30 // TODO: change to 2 minutes
+)
+
+var (
+	log = LOG.NewWithOptions(os.Stdout, LOG.Options{
+		ReportTimestamp: true,
+		Formatter:       LOG.LogfmtFormatter, // or log.JSONFormatter
+	})
 )
 
 // ReloadKeys re-reads peers from the k8s secret into conf (mutex-protected).
@@ -322,6 +329,7 @@ func setupMaps(objs *network_bpf.NetworkObjects, podCIDR, wgIface string) error 
 }
 
 func main() {
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 

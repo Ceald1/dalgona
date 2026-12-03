@@ -30,12 +30,12 @@ func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkO
 	secretName := fmt.Sprintf("%s-metrics", os.Getenv("NODE_NAME"))
 	var key network.NetworkStrKey
 	if err := bpfObjs.NUM_PACKETS_KEY.Get(&key); err != nil {
-		log.Fatal(err.Error())
+		log.Warn(err.Error())
 	}
 
 	var number_of_packets uint64
 	if err := metrics.Lookup(key, &number_of_packets); err != nil {
-		log.Fatal(err.Error())
+		log.Warn(err.Error())
 	}
 	secret, err := client.CoreV1().Secrets(k8s_d.NS).Get(context.Background(), secretName, v1.GetOptions{})
 	if err != nil {
@@ -52,7 +52,7 @@ func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkO
 	secret.Data["number_of_packets_second"] = []byte(fmt.Sprintf("%d", number_of_packets))
 	_, err = client.CoreV1().Secrets(k8s_d.NS).Update(context.Background(), secret, v1.UpdateOptions{})
 	if err != nil {
-		log.Fatal(err.Error())
+		log.Warn(err.Error())
 	}
 	log.Info(fmt.Sprintf("currently at %d packets being sent", number_of_packets))
 }

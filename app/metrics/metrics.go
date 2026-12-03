@@ -28,9 +28,13 @@ func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkO
 		log.Fatal("nil map")
 	}
 	secretName := fmt.Sprintf("%s-metrics", os.Getenv("NODE_NAME"))
+	var key uint32 // must match the C type of NUM_PACKETS_KEY
+	if err := bpfObjs.NUM_PACKETS_KEY.Get(&key); err != nil {
+		log.Fatal(err.Error())
+	}
+
 	var number_of_packets uint64
-	err := metrics.Lookup(strKey(network.NetworkVarNUM_PACKETS_KEY), &number_of_packets)
-	if err != nil {
+	if err := metrics.Lookup(key, &number_of_packets); err != nil {
 		log.Fatal(err.Error())
 	}
 	secret, err := client.CoreV1().Secrets(k8s_d.NS).Get(context.Background(), secretName, v1.GetOptions{})

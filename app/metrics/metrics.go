@@ -14,6 +14,14 @@ import (
 	"k8s.io/client-go/kubernetes"
 )
 
+func strKey(s string) network.NetworkStrKey {
+	var k network.NetworkStrKey
+	for i := 0; i < len(s) && i < len(k.Name)-1; i++ {
+		k.Name[i] = int8(s[i])
+	}
+	return k
+}
+
 func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkObjects) {
 	metrics := bpfObjs.MetricsPacketsPerSecond
 	if metrics == nil {
@@ -21,7 +29,7 @@ func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkO
 	}
 	secretName := fmt.Sprintf("%s-metrics", os.Getenv("NODE_NAME"))
 	var number_of_packets uint64
-	err := metrics.Lookup(network.NetworkVarNUM_PACKETS_KEY, &number_of_packets)
+	err := metrics.Lookup(strKey(network.NetworkVarNUM_PACKETS_KEY), &number_of_packets)
 	if err != nil {
 		log.Fatal(err.Error())
 	}

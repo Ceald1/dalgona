@@ -25,7 +25,7 @@ func strKey(s string) network.NetworkStrKey {
 func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkObjects) {
 	metrics := bpfObjs.MetricsPacketsPerSecond
 	if metrics == nil {
-		log.Fatal("nil map")
+		log.Warn("nil map")
 	}
 	secretName := fmt.Sprintf("%s-metrics", os.Getenv("NODE_NAME"))
 	var key network.NetworkStrKey
@@ -47,6 +47,9 @@ func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkO
 				Namespace: k8s_d.NS,
 			}}
 		_, err = client.CoreV1().Secrets(k8s_d.NS).Create(context.Background(), secret, v1.CreateOptions{})
+		if err != nil {
+			log.Warn(err.Error())
+		}
 	}
 	secret.Data = make(map[string][]byte)
 	secret.Data["number_of_packets_second"] = []byte(fmt.Sprintf("%d", number_of_packets))

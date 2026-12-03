@@ -28,7 +28,7 @@ func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkO
 		log.Fatal("nil map")
 	}
 	secretName := fmt.Sprintf("%s-metrics", os.Getenv("NODE_NAME"))
-	var key uint32 // must match the C type of NUM_PACKETS_KEY
+	var key uint64 // must match the C type of NUM_PACKETS_KEY
 	if err := bpfObjs.NUM_PACKETS_KEY.Get(&key); err != nil {
 		log.Fatal(err.Error())
 	}

@@ -66,7 +66,10 @@ SEC("tc") int to_wg(struct __sk_buff *skb) {
     *last_ts = now;
     *num_packets = 1;
   } else {
-    __sync_fetch_and_add(num_packets, 1);
+    num_packets = num_packets + 1;
+    bpf_map_update_elem(&metrics_packets_per_second, &NUM_PACKETS_KEY,
+                        num_packets, BPF_ANY);
+    // __sync_fetch_and_add(num_packets, 1);
   }
 
   //  __u64 *time_elapsed =

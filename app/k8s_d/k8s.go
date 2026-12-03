@@ -98,7 +98,7 @@ func GetIPs(client *kubernetes.Clientset) (results IPsAndServices, err error) {
 	}
 
 	// Services: no field selector (Services don't have spec.nodeName)
-	services, err := client.CoreV1().Services("").List(ctx, metav1.ListOptions{})
+	services, err := client.CoreV1().Services("").List(ctx, metav1.ListOptions{LabelSelector: "dalgona/type!=metrics"})
 	if err != nil {
 		return nil, err
 	}
@@ -360,7 +360,7 @@ func nodeEndpointIP(node *corev1.Node) net.IP {
 }
 
 func GetPeers(client *kubernetes.Clientset) (peers []wg.Peer, err error) {
-	nodes_all, err := client.CoreV1().Nodes().List(context.Background(), metav1.ListOptions{})
+	nodes_all, err := client.CoreV1().Nodes().List(context.Background(), metav1.ListOptions{LabelSelector: "dalgona/type!=metrics"})
 	if err != nil {
 		return
 	}
@@ -397,7 +397,7 @@ func GetPeers(client *kubernetes.Clientset) (peers []wg.Peer, err error) {
 
 func MakePeerMap(client *kubernetes.Clientset) (peerMap map[string]wg.Peer, err error) {
 	exclude := fmt.Sprintf("%s-%s", SecretNameBase, os.Getenv("NODE_NAME"))
-	secrets, err := client.CoreV1().Secrets(NS).List(context.Background(), metav1.ListOptions{})
+	secrets, err := client.CoreV1().Secrets(NS).List(context.Background(), metav1.ListOptions{LabelSelector: "dalgona/type!=metrics"})
 	peerMap = make(map[string]wg.Peer)
 	if err != nil {
 		return nil, err

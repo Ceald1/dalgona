@@ -45,6 +45,7 @@ func UpdateMetricsSecret(client *kubernetes.Clientset, bpfObjs *network.NetworkO
 			ObjectMeta: metav1.ObjectMeta{
 				Name:      secretName,
 				Namespace: k8s_d.NS,
+				Labels:    map[string]string{"dalgona/type": "metrics"},
 			}}
 		_, err = client.CoreV1().Secrets(k8s_d.NS).Create(context.Background(), secret, v1.CreateOptions{})
 		if err != nil {

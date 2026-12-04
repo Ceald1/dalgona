@@ -1,0 +1,28 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: dalgona-metrics
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: dalgona-metrics
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 10s
+      scrapeTimeout: 9s
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dalgona-metrics
+
+  labels:
+    app.kubernetes.io/name: dalgona-metrics
+spec:
+  selector:
+    app: dalgona-metrics
+  ports:
+    - name: metrics
+      port: 2112
+      targetPort: 2112

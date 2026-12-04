@@ -121,7 +121,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ./metric-server
-          file: ./metric-server/Dockerfile
+          file: ./metric-server/Dockerfile # correct docker file path
           push: true
           # Tags the image with 'latest' and lowercase repository name
           tags: |

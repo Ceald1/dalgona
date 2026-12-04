@@ -121,7 +121,7 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: ./metric-server
-          file: ./Dockerfile
+          file: ./metric-server/Dockerfile
           push: true
           # Tags the image with 'latest' and lowercase repository name
           tags: |

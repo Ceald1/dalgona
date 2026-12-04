@@ -3,5 +3,5 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -o /app .
-CMD ["/app"]
+# RUN CGO_ENABLED=0 go build -o /app .
+CMD ["go", "run", "."]

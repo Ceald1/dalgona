@@ -1,4 +1,4 @@
-package metricserver
+package main
 
 import (
 	"net/http"

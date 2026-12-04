@@ -8,5 +8,6 @@ RUN CGO_ENABLED=0 go build -o /out/app .
 FROM debian:latest
 WORKDIR /app
 COPY --from=build /out/app .
+RUN chmod +x  ./app
 CMD ["./app"]
 

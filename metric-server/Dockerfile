@@ -8,5 +8,6 @@ RUN CGO_ENABLED=0 GOOS=linux \
 
 FROM debian:latest
 COPY --from=build /out/app /app
+RUN chmod +x /app
 
 CMD ["/app"]

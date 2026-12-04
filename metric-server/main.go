@@ -75,6 +75,7 @@ type Metrics struct {
 
 // register metrics
 func register(reg prometheus.Registerer, m *Metrics, client *kubernetes.Clientset) {
+	LOG.Info("registering...")
 	secretNames, err := FetchSecretNames(client)
 	if err != nil {
 		log.Fatal(err.Error())
